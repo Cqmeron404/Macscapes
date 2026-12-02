@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>Macscapes</AssemblyName>
+    <RootNamespace>Macscapes.App</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- WPF is referenced only for the UI Automation client (desktop icon positions). -->
+    <UseWPF>true</UseWPF>
+    <!-- Lets the project build on macOS as well as Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Assets/Macscapes.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Macscapes</Product>
+    <Description>Macscapes: weather for your desktop</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Macscapes.Core/Macscapes.Core.csproj" />
+    <EmbeddedResource Include="Assets/Macscapes.ico" LogicalName="Macscapes.ico" />
+  </ItemGroup>
+
+</Project>

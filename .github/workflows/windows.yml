@@ -1,0 +1,45 @@
+name: Build Macscapes for Windows
+
+on:
+  push:
+    paths:
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # One self-contained Macscapes.exe: no .NET install needed on the PC that runs it.
+      - name: Publish Macscapes.exe
+        run: >
+          dotnet publish Windows/Macscapes.App -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o Windows/dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Macscapes-windows-x64
+          path: Windows/dist/Macscapes.exe
+          if-no-files-found: error
+
+      # Renders every effect to PNGs so the drawing can be checked without launching the app.
+      - name: Render preview images
+        continue-on-error: true
+        run: dotnet run --project Windows/Macscapes.Preview -c Release -- Windows/preview-out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-images
+          path: Windows/preview-out
+          if-no-files-found: warn

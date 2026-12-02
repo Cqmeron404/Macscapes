@@ -6,3 +6,9 @@ build/
 
 # Swift Package Manager
 .build/
+
+# .NET build outputs (Windows port)
+Windows/**/bin/
+Windows/**/obj/
+Windows/dist/
+Windows/preview-out/
