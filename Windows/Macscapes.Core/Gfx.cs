@@ -51,7 +51,9 @@ public sealed class Gfx : IDisposable
         public float LineWidth;
         public SKStrokeCap Cap;
         public SKStrokeJoin Join;
-        public SKImageFilter? Shadow;
+        public bool HasShadow;
+        public float ShadowDx, ShadowDy, ShadowSigma;
+        public Col ShadowCol;
     }
 
     SKCanvas c = null!;
@@ -61,7 +63,8 @@ public sealed class Gfx : IDisposable
     readonly SKPaint fill = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     readonly SKPaint stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke };
     readonly SKPaint grad = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
-    readonly Dictionary<(float, float, float, uint), SKImageFilter> shadows = new();
+    readonly SKPaint shadow = new() { IsAntialias = true };
+    readonly Dictionary<float, SKMaskFilter> blurs = new();
 
     public void Begin(SKCanvas canvas)
     {
@@ -71,7 +74,7 @@ public sealed class Gfx : IDisposable
         s = new State
         {
             Alpha = 1, Fill = new Col(0, 0, 0), Stroke = new Col(0, 0, 0), LineWidth = 1,
-            Cap = SKStrokeCap.Butt, Join = SKStrokeJoin.Miter, Shadow = null,
+            Cap = SKStrokeCap.Butt, Join = SKStrokeJoin.Miter, HasShadow = false,
         };
     }
 
@@ -88,26 +91,19 @@ public sealed class Gfx : IDisposable
     public void LineWidth(float w) => s.LineWidth = w;
     public void RoundCap() => s.Cap = SKStrokeCap.Round;
     public void RoundJoin() => s.Join = SKStrokeJoin.Round;
-    public void NoShadow() => s.Shadow = null;
+    public void NoShadow() => s.HasShadow = false;
 
+    /// A soft shadow (or glow, with no offset) under everything drawn until NoShadow or Restore.
     /// CoreGraphics' blur radius is roughly twice a Gaussian sigma.
     public void Shadow(float dx, float dy, float blur, Col color)
     {
-        var sk = color.ToSk();
-        var key = (dx, dy, blur, (uint)sk);
-        if (!shadows.TryGetValue(key, out var f))
-        {
-            if (shadows.Count > 96) { foreach (var old in shadows.Values) old.Dispose(); shadows.Clear(); }
-            f = SKImageFilter.CreateDropShadow(dx, dy, blur * 0.5f, blur * 0.5f, sk);
-            shadows[key] = f;
-        }
-        s.Shadow = f;
+        s.HasShadow = true;
+        s.ShadowDx = dx; s.ShadowDy = dy; s.ShadowSigma = blur * 0.5f; s.ShadowCol = color;
     }
 
     SKPaint FillPaint()
     {
         fill.Color = s.Fill.ToSk(s.Alpha);
-        fill.ImageFilter = s.Shadow;
         return fill;
     }
 
@@ -117,8 +113,67 @@ public sealed class Gfx : IDisposable
         stroke.StrokeWidth = s.LineWidth;
         stroke.StrokeCap = s.Cap;
         stroke.StrokeJoin = s.Join;
-        stroke.ImageFilter = s.Shadow;
         return stroke;
+    }
+
+    /// The shadow is the same shape drawn first through a blur. A blurred mask is far cheaper on the
+    /// CPU than a drop-shadow image filter, which matters because every frame is drawn in software.
+    SKPaint ShadowPaint(bool stroked)
+    {
+        // As in CoreGraphics, a shadow is only as opaque as the thing casting it.
+        shadow.Color = s.ShadowCol.ToSk(s.Alpha * (stroked ? s.Stroke.A : s.Fill.A));
+        shadow.Style = stroked ? SKPaintStyle.Stroke : SKPaintStyle.Fill;
+        if (stroked)
+        {
+            shadow.StrokeWidth = s.LineWidth;
+            shadow.StrokeCap = s.Cap;
+            shadow.StrokeJoin = s.Join;
+        }
+        SKMaskFilter? blur = null;
+        if (s.ShadowSigma > 0.05f && !blurs.TryGetValue(s.ShadowSigma, out blur))
+        {
+            if (blurs.Count > 32) { foreach (var old in blurs.Values) old.Dispose(); blurs.Clear(); }
+            blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, s.ShadowSigma);
+            blurs[s.ShadowSigma] = blur;
+        }
+        shadow.MaskFilter = blur;
+        return shadow;
+    }
+
+    void DrawPath(SKPath p, bool stroked)
+    {
+        if (s.HasShadow)
+        {
+            c.Save();
+            c.Translate(s.ShadowDx, s.ShadowDy);
+            c.DrawPath(p, ShadowPaint(stroked));
+            c.Restore();
+        }
+        c.DrawPath(p, stroked ? StrokePaint() : FillPaint());
+    }
+
+    void DrawOval(SKRect r, bool stroked)
+    {
+        if (s.HasShadow)
+        {
+            c.Save();
+            c.Translate(s.ShadowDx, s.ShadowDy);
+            c.DrawOval(r, ShadowPaint(stroked));
+            c.Restore();
+        }
+        c.DrawOval(r, stroked ? StrokePaint() : FillPaint());
+    }
+
+    void DrawRect(SKRect r, bool stroked)
+    {
+        if (s.HasShadow)
+        {
+            c.Save();
+            c.Translate(s.ShadowDx, s.ShadowDy);
+            c.DrawRect(r, ShadowPaint(stroked));
+            c.Restore();
+        }
+        c.DrawRect(r, stroked ? StrokePaint() : FillPaint());
     }
 
     // MARK: the current path
@@ -134,21 +189,21 @@ public sealed class Gfx : IDisposable
     public void AddEllipse(float x, float y, float w, float h) => path.AddOval(new SKRect(x, y, x + w, y + h));
     public void AddRoundRect(float x, float y, float w, float h, float r) => path.AddRoundRect(new SKRect(x, y, x + w, y + h), r, r);
 
-    public void FillPath() { c.DrawPath(path, FillPaint()); path.Reset(); }
-    public void StrokePath() { c.DrawPath(path, StrokePaint()); path.Reset(); }
+    public void FillPath() { DrawPath(path, false); path.Reset(); }
+    public void StrokePath() { DrawPath(path, true); path.Reset(); }
     public void ClipPath() { c.ClipPath(path, SKClipOperation.Intersect, true); path.Reset(); }
 
     // MARK: shapes that don't touch the current path
 
-    public void FillP(SKPath p) => c.DrawPath(p, FillPaint());
-    public void StrokeP(SKPath p) => c.DrawPath(p, StrokePaint());
+    public void FillP(SKPath p) => DrawPath(p, false);
+    public void StrokeP(SKPath p) => DrawPath(p, true);
     public void ClipP(SKPath p) => c.ClipPath(p, SKClipOperation.Intersect, true);
-    public void FillRect(float x, float y, float w, float h) => c.DrawRect(new SKRect(x, y, x + w, y + h), FillPaint());
+    public void FillRect(float x, float y, float w, float h) => DrawRect(new SKRect(x, y, x + w, y + h), false);
     public void FillRect(Rect r) => FillRect(r.X, r.Y, r.W, r.H);
-    public void StrokeRect(float x, float y, float w, float h) => c.DrawRect(new SKRect(x, y, x + w, y + h), StrokePaint());
-    public void FillEllipse(float x, float y, float w, float h) => c.DrawOval(new SKRect(x, y, x + w, y + h), FillPaint());
-    public void StrokeEllipse(float x, float y, float w, float h) => c.DrawOval(new SKRect(x, y, x + w, y + h), StrokePaint());
-    public void FillCircle(float cx, float cy, float r) => c.DrawCircle(cx, cy, r, FillPaint());
+    public void StrokeRect(float x, float y, float w, float h) => DrawRect(new SKRect(x, y, x + w, y + h), true);
+    public void FillEllipse(float x, float y, float w, float h) => DrawOval(new SKRect(x, y, x + w, y + h), false);
+    public void StrokeEllipse(float x, float y, float w, float h) => DrawOval(new SKRect(x, y, x + w, y + h), true);
+    public void FillCircle(float cx, float cy, float r) => DrawOval(new SKRect(cx - r, cy - r, cx + r, cy + r), false);
 
     // MARK: gradients (they fill the current clip, as in CoreGraphics)
 
@@ -180,8 +235,8 @@ public sealed class Gfx : IDisposable
 
     public void Dispose()
     {
-        foreach (var f in shadows.Values) f.Dispose();
-        shadows.Clear();
-        path.Dispose(); fill.Dispose(); stroke.Dispose(); grad.Dispose();
+        foreach (var f in blurs.Values) f.Dispose();
+        blurs.Clear();
+        path.Dispose(); fill.Dispose(); stroke.Dispose(); grad.Dispose(); shadow.Dispose();
     }
 }

@@ -64,6 +64,11 @@ public sealed partial class Simulation
     bool lastLeft;
     SKPoint lastDragPos;
 
+    const long IconIdBase = WinInfo.IconIdBase;
+
+    /// Preview-only: bit 1 skips piles, 2 icicles, 4 particles, so draw time can be attributed.
+    public static int DebugSkip;
+
     public int ParticleCount => particles.Count;
     public float Water => water;
     public bool HasLights => lightStrings.Count > 0;
@@ -958,6 +963,7 @@ public sealed partial class Simulation
         // piles
         foreach (var pile in order)
         {
+            if ((DebugSkip & 1) != 0) break;
             var r = pile.Rect;
             if (Heaped)
             {
@@ -1041,13 +1047,14 @@ public sealed partial class Simulation
             }
         }
 
-        DrawIcicles(g);
+        if ((DebugSkip & 2) == 0) DrawIcicles(g);
         if (Effect == Effect.Snow) DrawBodies(g);
         DrawWater(g);
         DrawBoat(g);
         DrawLights(g);      // behind every window, so the strings never cover window content
 
         // particles
+        if ((DebugSkip & 4) != 0) return;
         var ps = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(particles);
         switch (Effect)
         {

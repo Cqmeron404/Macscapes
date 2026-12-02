@@ -55,7 +55,7 @@ internal sealed class DesktopIcons : IDisposable
             string name = item.Cached.Name ?? "";
             // Trim the padding at the sides of the cell; the name label stays part of the shape.
             double inX = r.Width * 0.12;
-            long id = (1L << 40) | (uint)(name.Length > 0 ? name.GetHashCode() : HashCode.Combine(r.X, r.Y));
+            long id = WinInfo.IconIdBase | (uint)(name.Length > 0 ? name.GetHashCode() : HashCode.Combine(r.X, r.Y));
             list.Add(new WinInfo
             {
                 Id = id,

@@ -74,6 +74,8 @@ public static class Settings
 /// exactly as Windows reports it. Each Simulation converts into its own screen's local points.
 public struct WinInfo
 {
+    /// Ids at or above this are desktop icons; below it they are window handles.
+    public const long IconIdBase = 1L << 40;
     public long Id;
     public float L, T, R, B;
     public float Radius;          // visible corner radius, in points

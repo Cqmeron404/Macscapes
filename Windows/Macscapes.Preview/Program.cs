@@ -324,6 +324,22 @@ static class Program
                     draw += sw.Elapsed.TotalMilliseconds;
                 }
                 Console.WriteLine($"  {label}  {e,-9} particles={s.Sim.ParticleCount,5}  simulate {step / n:0.00} ms  draw {draw / n:0.00} ms");
+                if (e != Effect.Snow) continue;
+                // where the snow frame's time goes
+                foreach (var (what, skip) in new[] { ("no piles", 1), ("no icicles", 2), ("no flakes", 4), ("nothing", 7) })
+                {
+                    Simulation.DebugSkip = skip;
+                    double part = 0;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        sw.Restart();
+                        surface.Canvas.Clear(SKColors.Transparent);
+                        s.RenderOverlay(surface.Canvas);
+                        part += sw.Elapsed.TotalMilliseconds;
+                    }
+                    Simulation.DebugSkip = 0;
+                    Console.WriteLine($"      draw with {what,-10} {part / 40:0.00} ms");
+                }
             }
         }
     }

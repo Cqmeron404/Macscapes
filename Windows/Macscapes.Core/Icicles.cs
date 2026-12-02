@@ -69,7 +69,8 @@ public sealed partial class Simulation
         {
             if (pile.IsGround) continue;
             var ics = pile.Icicles;
-            if (pile.Rect.Width < 60 || pile.Rect.Height < 40)
+            // Too small to carry icicles, or a desktop icon (they would hang over its name).
+            if (pile.Rect.Width < 60 || pile.Rect.Height < 40 || pile.Id >= IconIdBase)
             {
                 if (ics.Count > 0) ics.Clear();
                 continue;
@@ -172,11 +173,13 @@ public sealed partial class Simulation
     void DrawIcicles(Gfx g)
     {
         SKPath bodies = iceBodies, highlights = iceHighlights, tops = iceTops, tips = iceTips;
-        bodies.Reset(); highlights.Reset(); tops.Reset(); tips.Reset();
-        bool any = false;
+        // One batch per window: a soft shadow is blurred over the batch's bounding box, so a single
+        // batch spanning every window on screen would blur most of the screen each frame.
         foreach (var pile in order)
         {
             if (pile.IsGround || pile.Icicles.Count == 0) continue;
+            bodies.Reset(); highlights.Reset(); tops.Reset(); tips.Reset();
+            bool any = false;
             var r = pile.Rect;
             foreach (var ic in pile.Icicles)
             {
@@ -198,8 +201,8 @@ public sealed partial class Simulation
                 }
                 tops.Ellipse(x - w * 0.75f, topY - 1.4f, w * 1.5f, 3.2f);
             }
+            if (any) DrawIceShapes(g, bodies, highlights, tops, tips);
         }
-        if (any) DrawIceShapes(g, bodies, highlights, tops, tips);
 
         // falling shards
         foreach (var s in iceFalls)
